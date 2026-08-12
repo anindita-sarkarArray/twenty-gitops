@@ -194,7 +194,7 @@ twenty:
     fallbackEncryptionKey: "QW5pbmRpdGFTYXJrYXJ3b3Jrc2F0QXJyYXlJbm5vdmF0aW9u"
     s3AccessKey: "test"
     s3SecretKey: "test" 
-  replicaCount: 1     
+  replicaCount: 2     
 
 localstack:
   image:
