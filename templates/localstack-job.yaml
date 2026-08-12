@@ -1,0 +1,56 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: localstack-create-s3-bucket
+  namespace: {{ .Values.namespace }}
+
+spec:
+  backoffLimit: 5
+
+  template:
+    spec:
+      restartPolicy: OnFailure
+
+      containers:
+        - name: create-s3-bucket
+          image: amazon/aws-cli:latest
+
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for LocalStack..."
+
+              until aws \
+                --endpoint-url={{ .Values.localstack.endpoint }} \
+                s3 ls >/dev/null 2>&1
+              do
+                echo "LocalStack not ready yet..."
+                sleep 5
+              done
+
+              echo "Creating bucket {{ .Values.localstack.bucket }}"
+
+              aws \
+                --endpoint-url={{ .Values.localstack.endpoint }} \
+                --region {{ .Values.localstack.region }} \
+                s3api create-bucket \
+                --bucket {{ .Values.localstack.bucket }} \
+                --create-bucket-configuration LocationConstraint={{ .Values.localstack.region }} \
+              || echo "Bucket already exists"
+
+              echo "Current buckets:"
+
+              aws \
+                --endpoint-url={{ .Values.localstack.endpoint }} \
+                s3 ls
+
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              value: "test"
+
+            - name: AWS_SECRET_ACCESS_KEY
+              value: "test"
+
+            - name: AWS_DEFAULT_REGION
+              value: {{ .Values.localstack.region | quote }}

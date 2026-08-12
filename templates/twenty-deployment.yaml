@@ -1,0 +1,135 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: twenty-server
+  namespace: twenty
+
+spec:
+  replicas: {{ .Values.twenty.replicaCount }}
+
+  selector:
+    matchLabels:
+      app: twenty-server
+
+  template:
+    metadata:
+      labels:
+        app: twenty-server
+
+    spec:
+      containers:
+        - name: twenty-server
+          image: "{{ .Values.twenty.image.repository }}:{{ .Values.twenty.image.tag }}"
+
+          ports:
+            - containerPort: 3000
+
+          env:
+            - name: NODE_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: NODE_PORT
+
+            - name: SERVER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: SERVER_URL
+
+            - name: PG_DATABASE_URL
+              value: "postgres://postgres:postgres@postgres:5432/default"  
+
+            - name: REDIS_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: REDIS_URL
+
+            - name: STORAGE_TYPE
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: STORAGE_TYPE
+                  
+            - name: STORAGE_S3_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: STORAGE_S3_REGION 
+
+            - name: STORAGE_S3_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: STORAGE_S3_NAME    
+
+            - name: STORAGE_S3_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: STORAGE_S3_ENDPOINT
+
+            - name: STORAGE_S3_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: twenty-secret
+                  key: STORAGE_S3_ACCESS_KEY_ID
+
+            - name: STORAGE_S3_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: twenty-secret
+                  key: STORAGE_S3_SECRET_ACCESS_KEY    
+
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: twenty-secret
+                  key: ENCRYPTION_KEY
+
+            - name: FALLBACK_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: twenty-secret
+                  key: FALLBACK_ENCRYPTION_KEY 
+
+            - name: DISABLE_DB_MIGRATIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: DISABLE_DB_MIGRATIONS
+
+            - name: DISABLE_CRON_JOBS_REGISTRATION
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: DISABLE_CRON_JOBS_REGISTRATION                                                     
+
+          volumeMounts:
+            - name: server-local-data
+              mountPath: /app/packages/twenty-server/.local-storage
+
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 5
+
+      volumes:
+        - name: server-local-data
+          persistentVolumeClaim:
+            claimName: twenty-server-local-data

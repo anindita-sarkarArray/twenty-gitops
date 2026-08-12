@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: localstack
+  namespace: twenty
+spec:
+  replicas: {{ .Values.localstack.replicaCount }}
+
+  selector:
+    matchLabels:
+      app: localstack
+
+  template:
+    metadata:
+      labels:
+        app: localstack
+
+    spec:
+      containers:
+        - name: localstack
+          image: "{{ .Values.localstack.image.repository }}:{{ .Values.localstack.image.tag }}"
+
+          env:
+            - name: SERVICES
+              value: s3
+
+            - name: DEBUG
+              value: "0"
+
+            - name: AWS_DEFAULT_REGION
+              value: "eu-west-3"
+
+            - name: PERSISTENCE
+              value: "1"
+
+            - name: LOCALSTACK_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: localstack-secret
+                  key: LOCALSTACK_AUTH_TOKEN  
+
+          ports:
+            - containerPort: 4566
+
+          volumeMounts:
+            - name: localstack-data
+              mountPath: /var/lib/localstack
+
+          livenessProbe:
+            httpGet:
+              path: /_localstack/health
+              port: 4566
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+
+          readinessProbe:
+            httpGet:
+              path: /_localstack/health
+              port: 4566
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 10
+
+      volumes:
+        - name: localstack-data
+          persistentVolumeClaim:
+            claimName: localstack-pvc    

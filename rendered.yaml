@@ -1,0 +1,521 @@
+---
+# Source: twenty/templates/namespace.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: twenty
+---
+# Source: twenty/templates/localstack-secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: localstack-secret
+  namespace: twenty
+type: Opaque
+stringData:
+  LOCALSTACK_AUTH_TOKEN: "ls-mUfUCavE-zIZu-5757-Diqi-5638hUYI2b76"
+---
+# Source: twenty/templates/twenty-secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: twenty-secret
+  namespace: twenty
+
+type: Opaque
+
+stringData:
+  ENCRYPTION_KEY: "QW5pbmRpdGFTYXJrYXJ3b3Jrc2F0QXJyYXlJbm5vdmF0aW9u"
+  FALLBACK_ENCRYPTION_KEY: "QW5pbmRpdGFTYXJrYXJ3b3Jrc2F0QXJyYXlJbm5vdmF0aW9u"
+
+  STORAGE_S3_ACCESS_KEY_ID: "test"
+  STORAGE_S3_SECRET_ACCESS_KEY: "test"
+
+  PG_DATABASE_USER: postgres
+  PG_DATABASE_PASSWORD: postgres
+---
+# Source: twenty/templates/twenty-configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: twenty-config
+  namespace: twenty
+
+data:
+  SERVER_URL: "http://localhost:3000"
+
+  REDIS_URL: "redis://redis:6379"
+  NODE_PORT: "3000"
+
+  STORAGE_TYPE: "s3"
+  STORAGE_S3_REGION: "eu-west-3"
+  STORAGE_S3_NAME: "my-bucket"
+  STORAGE_S3_ENDPOINT: "http://localstack:4566"
+
+  DISABLE_DB_MIGRATIONS: "false"
+  DISABLE_CRON_JOBS_REGISTRATION: "false"
+---
+# Source: twenty/templates/localstack-pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: localstack-pvc
+  namespace: twenty
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+# Source: twenty/templates/postgres-pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+  namespace: twenty
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+# Source: twenty/templates/twenty-pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: twenty-server-local-data
+  namespace: twenty
+
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+  resources:
+    requests:
+      storage: 2Gi
+---
+# Source: twenty/templates/localstack-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: localstack
+  namespace: twenty
+spec:
+  selector:
+    app: localstack
+
+  ports:
+    - name: edge
+      port: 4566
+      targetPort: 4566
+
+  type: ClusterIP
+---
+# Source: twenty/templates/postgres-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: twenty
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+# Source: twenty/templates/redis-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: twenty
+spec:
+  selector:
+    app: redis
+  ports:
+    - port: 6379
+      targetPort: 6379
+---
+# Source: twenty/templates/twenty-service.yaml
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: twenty
+  namespace: twenty
+
+spec:
+  selector:
+    app: twenty-server
+
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+
+  type: ClusterIP
+---
+# Source: twenty/templates/localstack-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: localstack
+  namespace: twenty
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: localstack
+
+  template:
+    metadata:
+      labels:
+        app: localstack
+
+    spec:
+      containers:
+        - name: localstack
+          image: "localstack/localstack:latest"
+
+          env:
+            - name: SERVICES
+              value: s3
+
+            - name: DEBUG
+              value: "0"
+
+            - name: AWS_DEFAULT_REGION
+              value: "eu-west-3"
+
+            - name: PERSISTENCE
+              value: "1"
+
+            - name: LOCALSTACK_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: localstack-secret
+                  key: LOCALSTACK_AUTH_TOKEN  
+
+          ports:
+            - containerPort: 4566
+
+          volumeMounts:
+            - name: localstack-data
+              mountPath: /var/lib/localstack
+
+          livenessProbe:
+            httpGet:
+              path: /_localstack/health
+              port: 4566
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+
+          readinessProbe:
+            httpGet:
+              path: /_localstack/health
+              port: 4566
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 10
+
+      volumes:
+        - name: localstack-data
+          persistentVolumeClaim:
+            claimName: localstack-pvc
+---
+# Source: twenty/templates/redis-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: twenty
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: redis
+
+  template:
+    metadata:
+      labels:
+        app: redis
+
+    spec:
+      containers:
+        - name: redis
+          image: "redis"
+
+          args:
+            - "--maxmemory-policy"
+            - "noeviction"
+
+          ports:
+            - containerPort: 6379
+
+          livenessProbe:
+            exec:
+              command:
+               - redis-cli
+               - ping
+            initialDelaySeconds: 10
+            periodSeconds: 10
+
+          readinessProbe:
+            exec:
+              command:
+               - redis-cli
+               - ping 
+            initialDelaySeconds: 5
+            periodSeconds: 5
+---
+# Source: twenty/templates/twenty-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: twenty-server
+  namespace: twenty
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: twenty-server
+
+  template:
+    metadata:
+      labels:
+        app: twenty-server
+
+    spec:
+      containers:
+        - name: twenty-server
+          image: "twentycrm/twenty:latest"
+
+          ports:
+            - containerPort: 3000
+
+          env:
+            - name: NODE_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: NODE_PORT
+
+            - name: SERVER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: SERVER_URL
+
+            - name: PG_DATABASE_URL
+              value: "postgres://postgres:postgres@postgres:5432/default"  
+
+            - name: REDIS_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: REDIS_URL
+
+            - name: STORAGE_TYPE
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: STORAGE_TYPE
+                  
+            - name: STORAGE_S3_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: STORAGE_S3_REGION 
+
+            - name: STORAGE_S3_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: STORAGE_S3_NAME    
+
+            - name: STORAGE_S3_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: STORAGE_S3_ENDPOINT
+
+            - name: STORAGE_S3_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: twenty-secret
+                  key: STORAGE_S3_ACCESS_KEY_ID
+
+            - name: STORAGE_S3_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: twenty-secret
+                  key: STORAGE_S3_SECRET_ACCESS_KEY    
+
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: twenty-secret
+                  key: ENCRYPTION_KEY
+
+            - name: FALLBACK_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: twenty-secret
+                  key: FALLBACK_ENCRYPTION_KEY 
+
+            - name: DISABLE_DB_MIGRATIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: DISABLE_DB_MIGRATIONS
+
+            - name: DISABLE_CRON_JOBS_REGISTRATION
+              valueFrom:
+                configMapKeyRef:
+                  name: twenty-config
+                  key: DISABLE_CRON_JOBS_REGISTRATION                                                     
+
+          volumeMounts:
+            - name: server-local-data
+              mountPath: /app/packages/twenty-server/.local-storage
+
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 5
+
+      volumes:
+        - name: server-local-data
+          persistentVolumeClaim:
+            claimName: twenty-server-local-data
+---
+# Source: twenty/templates/postgres-statefulset.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: twenty
+spec:
+  serviceName: postgres
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: postgres
+
+  template:
+    metadata:
+      labels:
+        app: postgres
+
+    spec:
+      containers:
+        - name: postgres
+          image: "postgres:16"
+
+          ports:
+            - containerPort: 5432
+
+          env:
+            - name: POSTGRES_DB
+              value: "default"
+
+            - name: POSTGRES_PASSWORD
+              value: "postgres"
+
+            - name: POSTGRES_USER
+              value: "postgres"
+
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+                - -d
+                - postgres
+            initialDelaySeconds: 30
+            periodSeconds: 10
+
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+                - -d
+                - postgres
+
+            initialDelaySeconds: 5
+            periodSeconds: 5
+
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: postgres-pvc
+---
+# Source: twenty/templates/localstack-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: localstack-create-s3-bucket
+  namespace: twenty
+spec:
+  backoffLimit: 5
+
+  template:
+    spec:
+      restartPolicy: OnFailure
+
+      containers:
+        - name: create-s3-bucket
+          image: amazon/aws-cli:latest
+
+          command:
+            - /bin/sh
+            - -c
+            - |
+              aws \
+                --endpoint-url=http://localstack:4566 \
+                --region eu-west-3 \
+                s3api create-bucket \
+                --bucket my-bucket \
+                --create-bucket-configuration LocationConstraint=eu-west-3 || true
+
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              value: "test"
+
+            - name: AWS_SECRET_ACCESS_KEY
+              value: "test"
+
+            - name: AWS_DEFAULT_REGION
+              value: "eu-west-3"

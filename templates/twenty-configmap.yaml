@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: twenty-config
+  namespace: twenty
+
+data:
+  SERVER_URL: {{ .Values.twenty.serverUrl | quote }}
+
+  REDIS_URL: {{ .Values.twenty.redisUrl | quote }}
+  NODE_PORT: {{ .Values.twenty.nodePort | quote }}
+
+  STORAGE_TYPE: {{ .Values.twenty.storageType | quote }}
+  STORAGE_S3_REGION: {{ .Values.localstack.region | quote }}
+  STORAGE_S3_NAME: {{ .Values.localstack.bucket | quote }}
+  STORAGE_S3_ENDPOINT: {{ .Values.localstack.endpoint | quote }}
+
+  DISABLE_DB_MIGRATIONS: {{ .Values.twenty.disableDbMigrations | quote }}
+  DISABLE_CRON_JOBS_REGISTRATION: {{ .Values.twenty.disableCronJobsRegistration | quote }}
