@@ -7,7 +7,7 @@ spec:
   ingressClassName: nginx
 
   rules:
-  - host: twenty.local
+  - host: twenty.127.0.0.1.nip.io
     http:
       paths:
       - path: /
