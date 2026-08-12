@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: twenty-ingress
+  namespace: twenty
+spec:
+  ingressClassName: nginx
+
+  rules:
+  - host: twenty.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: twenty
+            port:
+              number: 3000
